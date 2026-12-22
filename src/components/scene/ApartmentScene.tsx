@@ -8,35 +8,9 @@ import { ActivityId } from '../../types/game';
 
 interface ApartmentSceneProps {
   children?: React.ReactNode;
-  nightMode?: boolean;
-  nightFixedIds?: string[];
-  playerPosRef?: React.MutableRefObject<THREE.Vector3>;
 }
 
-export function ApartmentScene({ children, nightMode = false, nightFixedIds = [], playerPosRef }: ApartmentSceneProps) {
-  const flickerLightRef = useRef<THREE.PointLight>(null);
-  const flashlightRef = useRef<THREE.PointLight>(null);
-  const allNightFixed = nightMode && nightFixedIds.length >= 4;
-
-  useFrame((state) => {
-    if (flickerLightRef.current) {
-      if (nightMode && !allNightFixed) {
-        const t = state.clock.getElapsedTime();
-        const glitch = Math.sin(t * 27) * Math.sin(t * 8.1) > 0.62 ? 0.08 : 1;
-        flickerLightRef.current.intensity = 2.0 * glitch;
-      } else {
-        flickerLightRef.current.intensity = 0.7;
-      }
-    }
-    if (flashlightRef.current && playerPosRef) {
-      flashlightRef.current.position.set(
-        playerPosRef.current.x,
-        1.8,
-        playerPosRef.current.z + 0.35
-      );
-      flashlightRef.current.intensity = nightMode && !allNightFixed ? 2.6 : 0;
-    }
-  });
+export function ApartmentScene({ children }: ApartmentSceneProps) {
   const enabledDecor = useGameStore((s) => s.enabledDecor);
   const alarmActive = useGameStore((s) => s.alarmActive);
   const activeActivity = useGameStore((s) => s.activeActivity);
@@ -55,11 +29,11 @@ export function ApartmentScene({ children, nightMode = false, nightFixedIds = []
       <color attach="background" args={['#111512']} />
       <fog attach="fog" args={['#111512', 14, 30]} />
 
-      {/* Lighting — moody brutalist industrial; real darkness + moving flashlight in Night Check */}
-      <ambientLight intensity={nightMode && !allNightFixed ? 0.04 : 0.48} color="#DCE3D6" />
+      {/* Lighting — moody brutalist industrial + warm key + subtle lime bounce */}
+      <ambientLight intensity={0.48} color="#DCE3D6" />
       <directionalLight
         position={[7, 11, 6]}
-        intensity={nightMode && !allNightFixed ? 0.1 : 1.35}
+        intensity={1.35}
         color="#F1F2E9"
         castShadow
         shadow-mapSize={[1024, 1024]}
@@ -69,25 +43,9 @@ export function ApartmentScene({ children, nightMode = false, nightFixedIds = []
         shadow-camera-bottom={-7}
         shadow-bias={-0.0005}
       />
-      {/* Player moving flashlight glow in dark Night Check mode */}
-      <pointLight
-        ref={flashlightRef}
-        position={[0, 1.8, 0.3]}
-        intensity={0}
-        distance={6.5}
-        decay={1.8}
-        color="#F1F2E9"
-      />
-      <pointLight
-        ref={flickerLightRef}
-        position={[0.3, 2.3, 3.6]}
-        intensity={0.7}
-        distance={8}
-        color="#B7FF72"
-      />
-      <pointLight position={[-4.1, 2.2, -3.2]} intensity={nightMode && !allNightFixed ? 0.8 : 1.1} distance={6} color="#B7FF72" />
-      <pointLight position={[3.8, 2.4, -2.8]} intensity={nightMode && !allNightFixed ? 0.25 : 0.7} distance={6} color="#F1F2E9" />
-      <pointLight position={[3.0, 2.2, 3.0]} intensity={nightMode && !allNightFixed ? 0.3 : 0.6} distance={7} color="#737B70" />
+      <pointLight position={[-4.1, 2.2, -3.2]} intensity={1.1} distance={6} color="#B7FF72" />
+      <pointLight position={[3.8, 2.4, -2.8]} intensity={0.7} distance={6} color="#F1F2E9" />
+      <pointLight position={[3.0, 2.2, 3.0]} intensity={0.6} distance={7} color="#737B70" />
 
       {/* MAIN FLOOR — Brutalist dark concrete slab */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]} receiveShadow>
@@ -431,22 +389,8 @@ export function ApartmentScene({ children, nightMode = false, nightFixedIds = []
         </group>
       )}
 
-      {/* Glowing pulsing 3D beacons for unresolved items in Night Check mode */}
-      {nightMode &&
-        !allNightFixed &&
-        [
-          { id: 'tap', label: 'BATHROOM TAP', pos: [0.3, 1.35, 3.85] as [number, number, number] },
-          { id: 'lamp', label: 'STUDY MONITOR', pos: [-4.1, 1.55, -3.55] as [number, number, number] },
-          { id: 'tv', label: 'LIVING ROOM TV', pos: [3.2, 1.9, 4.15] as [number, number, number] },
-          { id: 'phone', label: 'PHONE', pos: [2.85, 1.0, 2.75] as [number, number, number] },
-        ]
-          .filter((item) => !nightFixedIds.includes(item.id))
-          .map((item) => (
-            <NightTargetBeacon key={item.id} label={item.label} position={item.pos} />
-          ))}
-
       {/* Interactable electric-lime brutalist beacons in world */}
-      {screen === 'playing' && !nightMode &&
+      {screen === 'playing' &&
         ACTIVITY_LIST.map((act) => (
           <ActivityBeacon
             key={act.id}
@@ -482,46 +426,6 @@ function AlarmClockMesh({ position, active }: { position: [number, number, numbe
       <boxGeometry args={[0.28, 0.16, 0.14]} />
       <meshStandardMaterial color="#111512" emissive="#B7FF72" emissiveIntensity={0.4} />
     </mesh>
-  );
-}
-
-function NightTargetBeacon({
-  label,
-  position,
-}: {
-  label: string;
-  position: [number, number, number];
-}) {
-  const ref = useRef<THREE.Mesh>(null);
-  const ringRef = useRef<THREE.Mesh>(null);
-  useFrame((state) => {
-    const t = state.clock.getElapsedTime();
-    if (ref.current) {
-      ref.current.rotation.y = t * 2.2;
-      ref.current.position.y = position[1] + Math.sin(t * 4) * 0.1;
-    }
-    if (ringRef.current) {
-      const s = 1 + Math.sin(t * 5) * 0.28;
-      ringRef.current.scale.set(s, s, 1);
-    }
-  });
-  return (
-    <group>
-      <pointLight position={[position[0], position[1], position[2]]} intensity={1.8} distance={3.5} color="#B7FF72" />
-      <mesh ref={ref} position={position}>
-        <octahedronGeometry args={[0.18, 0]} />
-        <meshStandardMaterial color="#B7FF72" emissive="#B7FF72" emissiveIntensity={2.0} />
-      </mesh>
-      <mesh ref={ringRef} rotation={[-Math.PI / 2, 0, 0]} position={[position[0], 0.05, position[2]]}>
-        <ringGeometry args={[0.42, 0.54, 24]} />
-        <meshBasicMaterial color="#B7FF72" side={THREE.DoubleSide} />
-      </mesh>
-      <Html position={[position[0], position[1] + 0.42, position[2]]} center distanceFactor={10}>
-        <div className="whitespace-nowrap border-2 border-[#111512] bg-[#B7FF72] px-2 py-0.5 font-mono text-[10px] font-extrabold uppercase tracking-wider text-[#111512] shadow-[2px_2px_0px_#111512]">
-          {label}
-        </div>
-      </Html>
-    </group>
   );
 }
 

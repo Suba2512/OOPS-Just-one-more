@@ -85,14 +85,6 @@ class SoundEngine {
     setTimeout(() => this.tone(554, 554, 0.1, 'triangle', 0.07), 90);
     setTimeout(() => this.tone(659, 880, 0.22, 'triangle', 0.08), 180);
   }
-
-  public drip() {
-    this.tone(620, 1180, 0.075, 'sine', 0.055);
-  }
-
-  public flickerBuzz() {
-    this.tone(110, 82, 0.14, 'sawtooth', 0.045);
-  }
 }
 
 export const sound = new SoundEngine();
