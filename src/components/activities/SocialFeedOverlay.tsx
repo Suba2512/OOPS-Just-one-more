@@ -17,16 +17,23 @@ export function SocialFeedOverlay() {
   const [index, setIndex] = useState(0);
   const [pickedOption, setPickedOption] = useState<string | null>(null);
   const [feedStarted, setFeedStarted] = useState(false);
+  const [pullOffset, setPullOffset] = useState(0);
 
   const card = LOOPR_FEED[index];
   const isLast = index >= LOOPR_FEED.length - 1;
   const remaining = deadlineMinutes - clockMinutes;
   const projectedCost = Math.round(card.minutesCost * (reelsScrolled >= 3 ? 2 : reelsScrolled >= 1 ? 1.5 : 1));
 
+  const triggerRubberBand = (px: number) => {
+    setPullOffset(px);
+    window.setTimeout(() => setPullOffset(0), 180);
+  };
+
   const handleScrollNext = () => {
     if (!feedStarted) setFeedStarted(true);
     recordScrollCard(card.minutesCost, card.energyDelta, card.funDelta);
     setPickedOption(null);
+    triggerRubberBand(-12);
     if (!isLast) setIndex((i) => i + 1);
   };
 
@@ -70,8 +77,11 @@ export function SocialFeedOverlay() {
         </div>
       </div>
 
-      {/* Original fictional short-video card */}
-      <div className="mt-3 border-2 border-[#737B70] bg-[#111512] p-3.5">
+      {/* Original fictional short-video card with subtle rubber-band snap */}
+      <div
+        className="mt-3 border-2 border-[#737B70] bg-[#111512] p-3.5 transition-transform duration-200 ease-out"
+        style={{ transform: `translateY(${pullOffset}px)` }}
+      >
         <div className="flex items-center justify-between">
           <span className="brutal-tag brutal-tag-lime">{card.category}</span>
           <span className="font-mono text-[11px] text-[#737B70]">{card.handle}</span>

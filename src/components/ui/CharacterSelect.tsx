@@ -94,7 +94,9 @@ export function CharacterSelect() {
         </button>
       </div>
 
-      <div />
+      <div className="pointer-events-none text-center font-mono text-[10px] uppercase tracking-widest text-[#737B70]">
+        Drag anywhere left / right to rotate 3D character
+      </div>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { ACTIVITIES, WORLD_BOUNDS } from '../../data/activities';
@@ -39,6 +39,36 @@ export function PlayerCharacter({
   const paused = useGameStore((s) => s.paused);
 
   const outfit = OUTFITS.find((o) => o.id === selectedOutfit) ?? OUTFITS[0];
+  const dragStateRef = useRef({ active: false, lastX: 0, yawOffset: 0 });
+  const screenRef = useRef(screen);
+  screenRef.current = screen;
+
+  // Drag-to-rotate 360° showcase orbit on Character Select & Customise screens
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => {
+      if (screenRef.current !== 'character_select' && screenRef.current !== 'customise') return;
+      if ((e.target as HTMLElement)?.closest('button')) return;
+      dragStateRef.current.active = true;
+      dragStateRef.current.lastX = e.clientX;
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!dragStateRef.current.active) return;
+      const dx = e.clientX - dragStateRef.current.lastX;
+      dragStateRef.current.lastX = e.clientX;
+      dragStateRef.current.yawOffset += dx * 0.012;
+    };
+    const onUp = () => {
+      dragStateRef.current.active = false;
+    };
+    window.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => {
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+  }, []);
   const skinColor = '#C99B7B';
   const hairColor = '#141715';
   const isFemale = character === 'female';
@@ -103,8 +133,11 @@ export function PlayerCharacter({
         playerYawRef.current = lerpAngle(playerYawRef.current, faceYaw, dt * 8);
       }
     } else if (screen === 'character_select' || screen === 'customise') {
-      // Gentle showcase rotation
-      playerYawRef.current = Math.sin(t * 0.7) * 0.5;
+      // Smooth 360° drag-to-rotate showcase with subtle idle sway
+      const base = dragStateRef.current.active
+        ? dragStateRef.current.yawOffset
+        : dragStateRef.current.yawOffset + Math.sin(t * 0.65) * 0.28;
+      playerYawRef.current = lerpAngle(playerYawRef.current, base, dt * 10);
     }
 
     rootRef.current.position.set(pos.x, pos.y, pos.z);
