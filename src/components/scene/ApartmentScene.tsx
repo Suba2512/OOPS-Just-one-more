@@ -10,20 +10,31 @@ interface ApartmentSceneProps {
   children?: React.ReactNode;
   nightMode?: boolean;
   nightFixedIds?: string[];
+  playerPosRef?: React.MutableRefObject<THREE.Vector3>;
 }
 
-export function ApartmentScene({ children, nightMode = false, nightFixedIds = [] }: ApartmentSceneProps) {
+export function ApartmentScene({ children, nightMode = false, nightFixedIds = [], playerPosRef }: ApartmentSceneProps) {
   const flickerLightRef = useRef<THREE.PointLight>(null);
+  const flashlightRef = useRef<THREE.PointLight>(null);
   const allNightFixed = nightMode && nightFixedIds.length >= 4;
 
   useFrame((state) => {
-    if (!flickerLightRef.current) return;
-    if (nightMode && !allNightFixed) {
-      const t = state.clock.getElapsedTime();
-      const glitch = Math.sin(t * 23) * Math.sin(t * 7.3) > 0.65 ? 0.15 : 1;
-      flickerLightRef.current.intensity = 1.6 * glitch;
-    } else {
-      flickerLightRef.current.intensity = 0.7;
+    if (flickerLightRef.current) {
+      if (nightMode && !allNightFixed) {
+        const t = state.clock.getElapsedTime();
+        const glitch = Math.sin(t * 27) * Math.sin(t * 8.1) > 0.62 ? 0.08 : 1;
+        flickerLightRef.current.intensity = 2.0 * glitch;
+      } else {
+        flickerLightRef.current.intensity = 0.7;
+      }
+    }
+    if (flashlightRef.current && playerPosRef) {
+      flashlightRef.current.position.set(
+        playerPosRef.current.x,
+        1.8,
+        playerPosRef.current.z + 0.35
+      );
+      flashlightRef.current.intensity = nightMode && !allNightFixed ? 2.6 : 0;
     }
   });
   const enabledDecor = useGameStore((s) => s.enabledDecor);
@@ -44,11 +55,11 @@ export function ApartmentScene({ children, nightMode = false, nightFixedIds = []
       <color attach="background" args={['#111512']} />
       <fog attach="fog" args={['#111512', 14, 30]} />
 
-      {/* Lighting — moody brutalist industrial; dims into eerie Night Check mode */}
-      <ambientLight intensity={nightMode && !allNightFixed ? 0.14 : 0.48} color="#DCE3D6" />
+      {/* Lighting — moody brutalist industrial; real darkness + moving flashlight in Night Check */}
+      <ambientLight intensity={nightMode && !allNightFixed ? 0.04 : 0.48} color="#DCE3D6" />
       <directionalLight
         position={[7, 11, 6]}
-        intensity={nightMode && !allNightFixed ? 0.35 : 1.35}
+        intensity={nightMode && !allNightFixed ? 0.1 : 1.35}
         color="#F1F2E9"
         castShadow
         shadow-mapSize={[1024, 1024]}
@@ -57,6 +68,15 @@ export function ApartmentScene({ children, nightMode = false, nightFixedIds = []
         shadow-camera-top={7}
         shadow-camera-bottom={-7}
         shadow-bias={-0.0005}
+      />
+      {/* Player moving flashlight glow in dark Night Check mode */}
+      <pointLight
+        ref={flashlightRef}
+        position={[0, 1.8, 0.3]}
+        intensity={0}
+        distance={6.5}
+        decay={1.8}
+        color="#F1F2E9"
       />
       <pointLight
         ref={flickerLightRef}

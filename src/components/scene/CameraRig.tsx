@@ -6,9 +6,10 @@ import { useGameStore } from '../../store/useGameStore';
 
 interface CameraRigProps {
   playerPosRef: React.MutableRefObject<THREE.Vector3>;
+  nightMode?: boolean;
 }
 
-export function CameraRig({ playerPosRef }: CameraRigProps) {
+export function CameraRig({ playerPosRef, nightMode = false }: CameraRigProps) {
   const { camera } = useThree();
   const targetRef = useRef(new THREE.Vector3(0, 1, 0));
   const desiredPos = useRef(new THREE.Vector3(0, 5.5, 9));
@@ -22,7 +23,7 @@ export function CameraRig({ playerPosRef }: CameraRigProps) {
     const t = state.clock.getElapsedTime();
     const p = playerPosRef.current;
 
-    if (screen === 'title' || screen === 'scenario_select' || screen === 'progress' || screen === 'results') {
+    if (!nightMode && (screen === 'title' || screen === 'scenario_select' || screen === 'progress' || screen === 'results')) {
       // Architectural slow drift overlooking the brutalist apartment
       desiredPos.current.set(Math.sin(t * 0.12) * 3.5, 6.2, 10.2 + Math.cos(t * 0.12) * 1.1);
       targetRef.current.lerp(new THREE.Vector3(0, 0.6, -0.4), dt);

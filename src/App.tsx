@@ -82,25 +82,31 @@ export function App() {
           camera={{ position: [0, 6.2, 10.2], fov: 46, near: 0.1, far: 80 }}
         >
           <Suspense fallback={null}>
-            <ApartmentScene nightMode={nightMode} nightFixedIds={nightFixedIds}>
+            <ApartmentScene nightMode={nightMode} nightFixedIds={nightFixedIds} playerPosRef={playerPosRef}>
               <PlayerCharacter
                 playerPosRef={playerPosRef}
                 playerYawRef={playerYawRef}
                 keysRef={keysRef}
                 mobileMoveRef={mobileMoveRef}
+                nightMode={nightMode}
               />
             </ApartmentScene>
-            <CameraRig playerPosRef={playerPosRef} />
+            <CameraRig playerPosRef={playerPosRef} nightMode={nightMode} />
           </Suspense>
         </Canvas>
 
         {nightMode ? (
           <NightCheckOverlay
+            playerPosRef={playerPosRef}
+            mobileMoveRef={mobileMoveRef}
             fixedIds={nightFixedIds}
             onFix={(id) =>
               setNightFixedIds((prev) => (prev.includes(id) ? prev : [...prev, id]))
             }
-            onRestart={() => setNightFixedIds([])}
+            onRestart={() => {
+              playerPosRef.current.set(0, 0, 0.2);
+              setNightFixedIds([]);
+            }}
             onExit={exitNightCheck}
           />
         ) : (

@@ -10,6 +10,7 @@ interface PlayerCharacterProps {
   playerYawRef: React.MutableRefObject<number>;
   keysRef: React.MutableRefObject<Record<string, boolean>>;
   mobileMoveRef: React.MutableRefObject<{ x: number; z: number }>;
+  nightMode?: boolean;
 }
 
 export function PlayerCharacter({
@@ -17,6 +18,7 @@ export function PlayerCharacter({
   playerYawRef,
   keysRef,
   mobileMoveRef,
+  nightMode = false,
 }: PlayerCharacterProps) {
   const rootRef = useRef<THREE.Group>(null);
   const bodyRef = useRef<THREE.Group>(null);
@@ -81,7 +83,7 @@ export function PlayerCharacter({
     let isMoving = false;
     const pos = playerPosRef.current;
 
-    if (screen === 'playing' && !paused) {
+    if ((screen === 'playing' || nightMode) && !paused) {
       // Check manual movement input
       const k = keysRef.current;
       let mx = mobileMoveRef.current.x;
