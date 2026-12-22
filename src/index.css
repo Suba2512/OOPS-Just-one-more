@@ -1,0 +1,128 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --color-lime: #B7FF72;
+  --color-forest: #18251D;
+  --color-sage: #737B70;
+  --color-white: #F1F2E9;
+  --color-charcoal: #111512;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--color-charcoal);
+  color: var(--color-white);
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+}
+
+/* Brutalist flat hard borders and sharp offset shadows */
+.brutal-panel {
+  background-color: #18251D;
+  border: 2px solid #737B70;
+  box-shadow: 4px 4px 0px #111512;
+}
+
+.brutal-panel-lime {
+  background-color: #18251D;
+  border: 2px solid #B7FF72;
+  box-shadow: 4px 4px 0px #111512;
+}
+
+.brutal-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  border: 2px solid #737B70;
+  background-color: #18251D;
+  color: #F1F2E9;
+  box-shadow: 3px 3px 0px #111512;
+  transition: transform 80ms ease, background-color 120ms ease, color 120ms ease, border-color 120ms ease, box-shadow 80ms ease;
+  cursor: pointer;
+}
+
+.brutal-btn:hover:not(:disabled) {
+  border-color: #B7FF72;
+  color: #B7FF72;
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0px #111512;
+}
+
+.brutal-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0px #111512;
+}
+
+.brutal-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.brutal-btn-primary {
+  background-color: #B7FF72;
+  color: #111512;
+  border-color: #111512;
+}
+
+.brutal-btn-primary:hover:not(:disabled) {
+  background-color: #F1F2E9;
+  color: #111512;
+  border-color: #B7FF72;
+}
+
+.brutal-tag {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 2px 6px;
+  border: 1px solid #737B70;
+  background-color: #111512;
+  color: #F1F2E9;
+}
+
+.brutal-tag-lime {
+  border-color: #B7FF72;
+  color: #B7FF72;
+}
+
+/* Custom brutalist scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #111512;
+}
+::-webkit-scrollbar-thumb {
+  background: #737B70;
+  border: 1px solid #111512;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #B7FF72;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
