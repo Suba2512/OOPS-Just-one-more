@@ -8,9 +8,24 @@ import { ActivityId } from '../../types/game';
 
 interface ApartmentSceneProps {
   children?: React.ReactNode;
+  nightMode?: boolean;
+  nightFixedIds?: string[];
 }
 
-export function ApartmentScene({ children }: ApartmentSceneProps) {
+export function ApartmentScene({ children, nightMode = false, nightFixedIds = [] }: ApartmentSceneProps) {
+  const flickerLightRef = useRef<THREE.PointLight>(null);
+  const allNightFixed = nightMode && nightFixedIds.length >= 4;
+
+  useFrame((state) => {
+    if (!flickerLightRef.current) return;
+    if (nightMode && !allNightFixed) {
+      const t = state.clock.getElapsedTime();
+      const glitch = Math.sin(t * 23) * Math.sin(t * 7.3) > 0.65 ? 0.15 : 1;
+      flickerLightRef.current.intensity = 1.6 * glitch;
+    } else {
+      flickerLightRef.current.intensity = 0.7;
+    }
+  });
   const enabledDecor = useGameStore((s) => s.enabledDecor);
   const alarmActive = useGameStore((s) => s.alarmActive);
   const activeActivity = useGameStore((s) => s.activeActivity);
@@ -29,11 +44,11 @@ export function ApartmentScene({ children }: ApartmentSceneProps) {
       <color attach="background" args={['#111512']} />
       <fog attach="fog" args={['#111512', 14, 30]} />
 
-      {/* Lighting — moody brutalist industrial + warm key + subtle lime bounce */}
-      <ambientLight intensity={0.48} color="#DCE3D6" />
+      {/* Lighting — moody brutalist industrial; dims into eerie Night Check mode */}
+      <ambientLight intensity={nightMode && !allNightFixed ? 0.14 : 0.48} color="#DCE3D6" />
       <directionalLight
         position={[7, 11, 6]}
-        intensity={1.35}
+        intensity={nightMode && !allNightFixed ? 0.35 : 1.35}
         color="#F1F2E9"
         castShadow
         shadow-mapSize={[1024, 1024]}
@@ -43,9 +58,16 @@ export function ApartmentScene({ children }: ApartmentSceneProps) {
         shadow-camera-bottom={-7}
         shadow-bias={-0.0005}
       />
-      <pointLight position={[-4.1, 2.2, -3.2]} intensity={1.1} distance={6} color="#B7FF72" />
-      <pointLight position={[3.8, 2.4, -2.8]} intensity={0.7} distance={6} color="#F1F2E9" />
-      <pointLight position={[3.0, 2.2, 3.0]} intensity={0.6} distance={7} color="#737B70" />
+      <pointLight
+        ref={flickerLightRef}
+        position={[0.3, 2.3, 3.6]}
+        intensity={0.7}
+        distance={8}
+        color="#B7FF72"
+      />
+      <pointLight position={[-4.1, 2.2, -3.2]} intensity={nightMode && !allNightFixed ? 0.8 : 1.1} distance={6} color="#B7FF72" />
+      <pointLight position={[3.8, 2.4, -2.8]} intensity={nightMode && !allNightFixed ? 0.25 : 0.7} distance={6} color="#F1F2E9" />
+      <pointLight position={[3.0, 2.2, 3.0]} intensity={nightMode && !allNightFixed ? 0.3 : 0.6} distance={7} color="#737B70" />
 
       {/* MAIN FLOOR — Brutalist dark concrete slab */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]} receiveShadow>

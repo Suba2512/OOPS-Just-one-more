@@ -1,7 +1,11 @@
-import { Award, Play, Settings, Shirt, UserCheck } from 'lucide-react';
+import { Award, Flashlight, Play, Settings, Shirt, UserCheck } from 'lucide-react';
 import { useGameStore } from '../../store/useGameStore';
 
-export function TitleScreen() {
+interface TitleScreenProps {
+  onStartNightCheck?: () => void;
+}
+
+export function TitleScreen({ onStartNightCheck }: TitleScreenProps) {
   const setScreen = useGameStore((s) => s.setScreen);
   const startScenario = useGameStore((s) => s.startScenario);
   const setSettingsOpen = useGameStore((s) => s.setSettingsOpen);
@@ -50,6 +54,14 @@ export function TitleScreen() {
           >
             <Play className="h-4 w-4 fill-current" /> Play
           </button>
+          {onStartNightCheck && (
+            <button
+              onClick={onStartNightCheck}
+              className="brutal-btn border-[#B7FF72] px-4 py-3 text-xs text-[#B7FF72]"
+            >
+              <Flashlight className="h-4 w-4" /> Night Check
+            </button>
+          )}
           <button
             onClick={() => startScenario('daily_routine')}
             className="brutal-btn px-4 py-3 text-xs"

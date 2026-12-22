@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import * as THREE from 'three';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -8,6 +8,7 @@ import { PlayerCharacter } from './components/scene/PlayerCharacter';
 import { CharacterSelect } from './components/ui/CharacterSelect';
 import { CustomisationScreen } from './components/ui/CustomisationScreen';
 import { GameHUD } from './components/ui/GameHUD';
+import { NightCheckOverlay } from './components/ui/NightCheckOverlay';
 import { PauseMenu } from './components/ui/PauseMenu';
 import { ProgressScreen } from './components/ui/ProgressScreen';
 import { ResultsScreen } from './components/ui/ResultsScreen';
@@ -25,6 +26,10 @@ export function App() {
   const setPaused = useGameStore((s) => s.setPaused);
   const requestActivity = useGameStore((s) => s.requestActivity);
 
+  // Separate standalone Night Check mode ("No Ghosts — Just Things You Forgot")
+  const [nightMode, setNightMode] = useState(false);
+  const [nightFixedIds, setNightFixedIds] = useState<string[]>([]);
+
   const playerPosRef = useRef(new THREE.Vector3(0, 0, 0.2));
   const playerYawRef = useRef(0);
   const keysRef = useRef<Record<string, boolean>>({});
@@ -34,14 +39,13 @@ export function App() {
     sound.setMuted(muted);
   }, [muted]);
 
-  // Global keyboard shortcuts (movement + Escape pause + 1-7 activity switch)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       keysRef.current[e.code] = true;
-      if (e.code === 'Escape' && screen === 'playing') {
+      if (e.code === 'Escape' && screen === 'playing' && !nightMode) {
         setPaused(!paused);
       }
-      if (screen === 'playing' && !paused) {
+      if (screen === 'playing' && !paused && !nightMode) {
         const match = ACTIVITY_LIST.find((a) => `Digit${a.keyHint}` === e.code);
         if (match) requestActivity(match.id);
       }
@@ -55,19 +59,30 @@ export function App() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [screen, paused, setPaused, requestActivity]);
+  }, [screen, paused, nightMode, setPaused, requestActivity]);
+
+  const startNightCheck = () => {
+    sound.drip();
+    setNightFixedIds([]);
+    setNightMode(true);
+  };
+
+  const exitNightCheck = () => {
+    sound.click();
+    setNightMode(false);
+    setNightFixedIds([]);
+  };
 
   return (
     <ErrorBoundary>
       <div className="relative h-full w-full overflow-hidden bg-[#111512]">
-        {/* Persistent live 3D Brutalist Apartment World */}
         <Canvas
           shadows
           dpr={[1, 1.75]}
           camera={{ position: [0, 6.2, 10.2], fov: 46, near: 0.1, far: 80 }}
         >
           <Suspense fallback={null}>
-            <ApartmentScene>
+            <ApartmentScene nightMode={nightMode} nightFixedIds={nightFixedIds}>
               <PlayerCharacter
                 playerPosRef={playerPosRef}
                 playerYawRef={playerYawRef}
@@ -79,14 +94,26 @@ export function App() {
           </Suspense>
         </Canvas>
 
-        {/* Active Screen Overlay */}
-        {screen === 'title' && <TitleScreen />}
-        {screen === 'character_select' && <CharacterSelect />}
-        {screen === 'scenario_select' && <ScenarioSelect />}
-        {screen === 'playing' && <GameHUD mobileMoveRef={mobileMoveRef} />}
-        {screen === 'customise' && <CustomisationScreen />}
-        {screen === 'progress' && <ProgressScreen />}
-        {screen === 'results' && <ResultsScreen />}
+        {nightMode ? (
+          <NightCheckOverlay
+            fixedIds={nightFixedIds}
+            onFix={(id) =>
+              setNightFixedIds((prev) => (prev.includes(id) ? prev : [...prev, id]))
+            }
+            onRestart={() => setNightFixedIds([])}
+            onExit={exitNightCheck}
+          />
+        ) : (
+          <>
+            {screen === 'title' && <TitleScreen onStartNightCheck={startNightCheck} />}
+            {screen === 'character_select' && <CharacterSelect />}
+            {screen === 'scenario_select' && <ScenarioSelect />}
+            {screen === 'playing' && <GameHUD mobileMoveRef={mobileMoveRef} />}
+            {screen === 'customise' && <CustomisationScreen />}
+            {screen === 'progress' && <ProgressScreen />}
+            {screen === 'results' && <ResultsScreen />}
+          </>
+        )}
 
         <PauseMenu />
         <SettingsModal />
