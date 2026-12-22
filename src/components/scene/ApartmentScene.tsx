@@ -431,8 +431,22 @@ export function ApartmentScene({ children, nightMode = false, nightFixedIds = []
         </group>
       )}
 
+      {/* Glowing pulsing 3D beacons for unresolved items in Night Check mode */}
+      {nightMode &&
+        !allNightFixed &&
+        [
+          { id: 'tap', label: 'BATHROOM TAP', pos: [0.3, 1.35, 3.85] as [number, number, number] },
+          { id: 'lamp', label: 'STUDY MONITOR', pos: [-4.1, 1.55, -3.55] as [number, number, number] },
+          { id: 'tv', label: 'LIVING ROOM TV', pos: [3.2, 1.9, 4.15] as [number, number, number] },
+          { id: 'phone', label: 'PHONE', pos: [2.85, 1.0, 2.75] as [number, number, number] },
+        ]
+          .filter((item) => !nightFixedIds.includes(item.id))
+          .map((item) => (
+            <NightTargetBeacon key={item.id} label={item.label} position={item.pos} />
+          ))}
+
       {/* Interactable electric-lime brutalist beacons in world */}
-      {screen === 'playing' &&
+      {screen === 'playing' && !nightMode &&
         ACTIVITY_LIST.map((act) => (
           <ActivityBeacon
             key={act.id}
@@ -468,6 +482,46 @@ function AlarmClockMesh({ position, active }: { position: [number, number, numbe
       <boxGeometry args={[0.28, 0.16, 0.14]} />
       <meshStandardMaterial color="#111512" emissive="#B7FF72" emissiveIntensity={0.4} />
     </mesh>
+  );
+}
+
+function NightTargetBeacon({
+  label,
+  position,
+}: {
+  label: string;
+  position: [number, number, number];
+}) {
+  const ref = useRef<THREE.Mesh>(null);
+  const ringRef = useRef<THREE.Mesh>(null);
+  useFrame((state) => {
+    const t = state.clock.getElapsedTime();
+    if (ref.current) {
+      ref.current.rotation.y = t * 2.2;
+      ref.current.position.y = position[1] + Math.sin(t * 4) * 0.1;
+    }
+    if (ringRef.current) {
+      const s = 1 + Math.sin(t * 5) * 0.28;
+      ringRef.current.scale.set(s, s, 1);
+    }
+  });
+  return (
+    <group>
+      <pointLight position={[position[0], position[1], position[2]]} intensity={1.8} distance={3.5} color="#B7FF72" />
+      <mesh ref={ref} position={position}>
+        <octahedronGeometry args={[0.18, 0]} />
+        <meshStandardMaterial color="#B7FF72" emissive="#B7FF72" emissiveIntensity={2.0} />
+      </mesh>
+      <mesh ref={ringRef} rotation={[-Math.PI / 2, 0, 0]} position={[position[0], 0.05, position[2]]}>
+        <ringGeometry args={[0.42, 0.54, 24]} />
+        <meshBasicMaterial color="#B7FF72" side={THREE.DoubleSide} />
+      </mesh>
+      <Html position={[position[0], position[1] + 0.42, position[2]]} center distanceFactor={10}>
+        <div className="whitespace-nowrap border-2 border-[#111512] bg-[#B7FF72] px-2 py-0.5 font-mono text-[10px] font-extrabold uppercase tracking-wider text-[#111512] shadow-[2px_2px_0px_#111512]">
+          {label}
+        </div>
+      </Html>
+    </group>
   );
 }
 
