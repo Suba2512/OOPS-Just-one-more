@@ -29,7 +29,9 @@ export function GetReadyOverlay() {
         Run these quick physical steps in sequence to leave on time.
       </p>
 
-      <div className="mt-3 space-y-2">
+      <div className="relative mt-3 space-y-2 pl-5">
+        {/* Step-by-step connecting line */}
+        <div className="absolute bottom-4 left-[7px] top-4 w-[2px] bg-[#2A3A2F]" />
         {GET_READY_STEPS.map((step) => {
           const done = getReadyDone.includes(step.id);
           return (
@@ -37,14 +39,19 @@ export function GetReadyOverlay() {
               key={step.id}
               disabled={done}
               onClick={() => completeGetReadyStep(step.id, step.minutes)}
-              className={`flex w-full items-center justify-between border-2 px-3 py-2.5 font-mono text-xs font-bold transition ${
+              className={`relative flex w-full items-center justify-between border-b-2 px-2 py-2.5 font-mono text-xs font-bold transition ${
                 done
-                  ? 'border-[#B7FF72] bg-[#18251D] text-[#B7FF72]'
-                  : 'border-[#737B70] bg-[#111512] text-[#F1F2E9] hover:border-[#B7FF72]'
+                  ? 'border-[#B7FF72] bg-[#18251D]/60 text-[#B7FF72]'
+                  : 'border-[#737B70] bg-transparent text-[#F1F2E9] hover:border-[#B7FF72]'
               }`}
             >
+              <span
+                className={`absolute -left-[18px] h-3 w-3 border-2 ${
+                  done ? 'border-[#B7FF72] bg-[#B7FF72]' : 'border-[#737B70] bg-[#111512]'
+                }`}
+              />
               <span className="flex items-center gap-2">
-                {done ? <CheckSquare className="h-4 w-4" /> : <Square className="h-4 w-4" />}
+                {done ? <CheckSquare className="h-3.5 w-3.5" /> : <Square className="h-3.5 w-3.5" />}
                 {step.label}
               </span>
               <span className="text-[10px] text-[#737B70]">{done ? 'DONE' : `+${step.minutes}m`}</span>

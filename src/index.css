@@ -35,6 +35,11 @@ body,
   box-shadow: 4px 4px 0px #111512;
 }
 
+.brutal-scroll {
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
 .brutal-panel-lime {
   background-color: #18251D;
   border: 2px solid #B7FF72;

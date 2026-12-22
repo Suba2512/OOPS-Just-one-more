@@ -2,8 +2,6 @@ import { useRef, useState } from 'react';
 import {
   BellOff,
   BellRing,
-  CheckCircle2,
-  Circle,
   Clock,
   Flag,
   Pause,
@@ -200,19 +198,23 @@ export function GameHUD({ mobileMoveRef }: GameHUDProps) {
             <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-[#B7FF72]">
               {scenario.title}
             </p>
-            <div className="mt-2 space-y-1.5">
+            <div className="relative mt-2.5 space-y-2.5 pl-4">
+              {/* Vertical brutalist timeline connector */}
+              <div className="absolute bottom-2 left-[5px] top-2 w-[2px] bg-[#2A3A2F]" />
               {schedule.map((item) => (
                 <button
                   key={item.id}
                   onClick={() => requestActivity(item.activity)}
-                  className="pointer-events-auto flex w-full items-center justify-between gap-1 text-left font-mono text-[10px] hover:text-[#B7FF72]"
+                  className="pointer-events-auto relative flex w-full items-center justify-between gap-1 text-left font-mono text-[10px] hover:text-[#B7FF72]"
                 >
-                  <span className="flex items-center gap-1.5 truncate">
-                    {item.completed ? (
-                      <CheckCircle2 className="h-3 w-3 shrink-0 text-[#B7FF72]" />
-                    ) : (
-                      <Circle className="h-3 w-3 shrink-0 text-[#737B70]" />
-                    )}
+                  <span
+                    className={`absolute -left-[15px] h-2.5 w-2.5 border ${
+                      item.completed
+                        ? 'border-[#B7FF72] bg-[#B7FF72]'
+                        : 'border-[#737B70] bg-[#111512]'
+                    }`}
+                  />
+                  <span className="truncate">
                     <span className={item.completed ? 'line-through text-[#737B70]' : 'text-[#F1F2E9]'}>
                       {item.label}
                     </span>
