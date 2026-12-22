@@ -3,9 +3,12 @@ import { useGameStore } from '../../store/useGameStore';
 
 export function RestOverlay() {
   const status = useGameStore((s) => s.status);
+  const snoozes = useGameStore((s) => s.snoozes);
   const recordRestBlock = useGameStore((s) => s.recordRestBlock);
+  const snoozeAlarm = useGameStore((s) => s.snoozeAlarm);
   const cancelActivity = useGameStore((s) => s.cancelActivity);
   const requestActivity = useGameStore((s) => s.requestActivity);
+  const nextSnooze = snoozes === 0 ? 5 : snoozes === 1 ? 8 : 12;
 
   return (
     <div className="pointer-events-auto brutal-panel-lime w-full max-w-sm p-4">
@@ -47,8 +50,11 @@ export function RestOverlay() {
         >
           <BatteryCharging className="h-4 w-4" /> Power Rest (+15m)
         </button>
+        <button onClick={snoozeAlarm} className="brutal-btn w-full py-2 text-xs">
+          Snooze Alarm (+{nextSnooze}m escalating)
+        </button>
         <button onClick={() => requestActivity('study')} className="brutal-btn w-full py-2 text-xs">
-          Get Up & Study
+          Get Up &amp; Study
         </button>
       </div>
     </div>

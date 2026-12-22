@@ -8,7 +8,9 @@ export function SocialFeedOverlay() {
   const clockMinutes = useGameStore((s) => s.clockMinutes);
   const deadlineMinutes = useGameStore((s) => s.deadlineMinutes);
   const reelsScrolled = useGameStore((s) => s.reelsScrolled);
+  const timeBlindnessRate = useGameStore((s) => s.timeBlindnessRate);
   const recordScrollCard = useGameStore((s) => s.recordScrollCard);
+  const claimLoopBreaker = useGameStore((s) => s.claimLoopBreaker);
   const cancelActivity = useGameStore((s) => s.cancelActivity);
   const requestActivity = useGameStore((s) => s.requestActivity);
 
@@ -19,16 +21,13 @@ export function SocialFeedOverlay() {
   const card = LOOPR_FEED[index];
   const isLast = index >= LOOPR_FEED.length - 1;
   const remaining = deadlineMinutes - clockMinutes;
+  const projectedCost = Math.round(card.minutesCost * (reelsScrolled >= 3 ? 2 : reelsScrolled >= 1 ? 1.5 : 1));
 
   const handleScrollNext = () => {
-    if (!feedStarted) {
-      setFeedStarted(true);
-    }
+    if (!feedStarted) setFeedStarted(true);
     recordScrollCard(card.minutesCost, card.energyDelta, card.funDelta);
     setPickedOption(null);
-    if (!isLast) {
-      setIndex((i) => i + 1);
-    }
+    if (!isLast) setIndex((i) => i + 1);
   };
 
   const handlePick = (opt: string) => {
@@ -37,6 +36,14 @@ export function SocialFeedOverlay() {
       setFeedStarted(true);
       recordScrollCard(card.minutesCost, card.energyDelta, card.funDelta);
     }
+  };
+
+  const handleBreakOut = (goStudy: boolean) => {
+    if (reelsScrolled > 0 && !isLast) {
+      claimLoopBreaker('LOOPR');
+    }
+    if (goStudy) requestActivity('study');
+    else cancelActivity();
   };
 
   return (
@@ -54,7 +61,7 @@ export function SocialFeedOverlay() {
             {formatClock(clockMinutes)}
           </span>
           <button
-            onClick={cancelActivity}
+            onClick={() => handleBreakOut(false)}
             className="border border-[#737B70] p-1 text-[#F1F2E9] hover:border-[#B7FF72] hover:text-[#B7FF72]"
             aria-label="Put phone down"
           >
@@ -72,7 +79,6 @@ export function SocialFeedOverlay() {
         <h3 className="mt-3 text-lg font-bold leading-tight text-[#F1F2E9]">{card.title}</h3>
         <p className="mt-1.5 text-xs leading-relaxed text-[#737B70]">{card.caption}</p>
 
-        {/* Interactive micro-prompt inside each video */}
         {card.options && (
           <div className="mt-3 grid grid-cols-2 gap-2">
             {card.options.map((opt) => (
@@ -96,26 +102,32 @@ export function SocialFeedOverlay() {
         </p>
       </div>
 
-      <div className="mt-2 flex justify-between font-mono text-[11px] text-[#737B70]">
+      <div className="mt-2 flex justify-between font-mono text-[10px] uppercase text-[#737B70]">
         <span>Scrolled: {reelsScrolled}</span>
-        <span>Cost: +{card.minutesCost}m clock</span>
+        <span className={timeBlindnessRate > 1 ? 'font-bold text-[#B7FF72]' : ''}>
+          Time Blindness: {timeBlindnessRate}x (+{projectedCost}m)
+        </span>
       </div>
 
+      {/* Deliberate Dark-Pattern UI: tempting button grows louder; Stop stays small */}
       <div className="mt-3 flex flex-col gap-2">
         {!isLast ? (
-          <button onClick={handleScrollNext} className="brutal-btn brutal-btn-primary w-full py-2 text-xs">
-            <ArrowDown className="h-3.5 w-3.5" /> Just One More Loop (+{card.minutesCost}m)
+          <button
+            onClick={handleScrollNext}
+            className="brutal-btn brutal-btn-primary w-full py-3 text-sm"
+          >
+            <ArrowDown className="h-4 w-4" /> Just One More Loop (+{projectedCost}m)
           </button>
         ) : (
           <div className="border-l-4 border-[#B7FF72] bg-[#111512] p-2 font-mono text-[11px] text-[#F1F2E9]">
-            End of finite LOOPR queue. Time to switch gears.
+            End of finite LOOPR queue. Time slipped fast, didn&apos;t it?
           </div>
         )}
         <button
-          onClick={() => requestActivity('study')}
-          className="brutal-btn w-full py-2 text-xs"
+          onClick={() => handleBreakOut(true)}
+          className="mx-auto px-3 py-1 font-mono text-[10px] uppercase tracking-wider text-[#737B70] underline decoration-[#737B70] underline-offset-4 hover:text-[#B7FF72]"
         >
-          Close Phone & Go Study
+          Stop scrolling &amp; return to study {reelsScrolled > 0 && !isLast ? '(+15 XP Loop Breaker)' : ''}
         </button>
       </div>
     </div>

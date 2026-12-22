@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react';
 import {
   BellOff,
   BellRing,
@@ -7,6 +8,7 @@ import {
   Flag,
   Pause,
   Shirt,
+  Smartphone,
   Users,
 } from 'lucide-react';
 import { ACTIVITY_LIST, formatClock } from '../../data/activities';
@@ -35,6 +37,8 @@ export function GameHUD({ mobileMoveRef }: GameHUDProps) {
   const activityOpen = useGameStore((s) => s.activityOpen);
   const alarmActive = useGameStore((s) => s.alarmActive);
   const snoozes = useGameStore((s) => s.snoozes);
+  const timeBlindnessRate = useGameStore((s) => s.timeBlindnessRate);
+  const distractionPing = useGameStore((s) => s.distractionPing);
   const toast = useGameStore((s) => s.toast);
   const coins = useGameStore((s) => s.coins);
   const character = useGameStore((s) => s.character);
@@ -44,17 +48,49 @@ export function GameHUD({ mobileMoveRef }: GameHUDProps) {
   const setScreen = useGameStore((s) => s.setScreen);
   const dismissAlarm = useGameStore((s) => s.dismissAlarm);
   const snoozeAlarm = useGameStore((s) => s.snoozeAlarm);
+  const dismissDistractionPing = useGameStore((s) => s.dismissDistractionPing);
+  const acceptDistractionPing = useGameStore((s) => s.acceptDistractionPing);
+  const claimLoopBreaker = useGameStore((s) => s.claimLoopBreaker);
   const finishScenario = useGameStore((s) => s.finishScenario);
+
+  // Hold-to-wake-up alarm resistance state
+  const [wakeHold, setWakeHold] = useState(0);
+  const holdTimerRef = useRef<number | null>(null);
+
+  const startWakeHold = () => {
+    if (holdTimerRef.current) window.clearInterval(holdTimerRef.current);
+    holdTimerRef.current = window.setInterval(() => {
+      setWakeHold((prev) => {
+        const next = Math.min(100, prev + 12);
+        if (next >= 100) {
+          if (holdTimerRef.current) window.clearInterval(holdTimerRef.current);
+          holdTimerRef.current = null;
+          if (snoozes > 0) claimLoopBreaker('ALARM');
+          dismissAlarm();
+          return 0;
+        }
+        return next;
+      });
+    }, 60);
+  };
+
+  const cancelWakeHold = () => {
+    if (holdTimerRef.current) {
+      window.clearInterval(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    setWakeHold(0);
+  };
 
   const scenario = SCENARIO_MAP[scenarioId];
   const remaining = deadlineMinutes - clockMinutes;
   const isLate = remaining < 0;
+  const nextSnoozeCost = snoozes === 0 ? 5 : snoozes === 1 ? 8 : 12;
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-3 md:p-4">
       {/* TOP BAR */}
       <div className="flex flex-wrap items-start justify-between gap-2">
-        {/* Left: Clock + Status compact brutalist strip */}
         <div className="pointer-events-auto brutal-panel flex flex-wrap items-center gap-3 px-3 py-2">
           <div className="flex items-center gap-2 border-r border-[#737B70] pr-3">
             <Clock className={`h-4 w-4 ${isLate ? 'text-[#F1F2E9]' : 'text-[#B7FF72]'}`} />
@@ -69,8 +105,13 @@ export function GameHUD({ mobileMoveRef }: GameHUDProps) {
           </div>
 
           <StatBar label="ENERGY" value={status.energy} accent="#B7FF72" />
-          <StatBar label="HEALTH" value={status.health} accent="#F1F2E9" />
-          <StatBar label="STUDY" value={status.studyProgress} accent="#B7FF72" />
+          <StatBar label="FOCUS" value={status.focusMeter} accent="#B7FF72" />
+          <StatBar label="STUDY" value={status.studyProgress} accent="#F1F2E9" />
+
+          {timeBlindnessRate > 1 && (
+            <span className="brutal-tag brutal-tag-lime">{timeBlindnessRate}x CLOCK</span>
+          )}
+
           <div className="hidden border-l border-[#737B70] pl-3 sm:block">
             <p className="font-mono text-[10px] uppercase text-[#737B70]">ACTIVITY</p>
             <p className="font-mono text-xs font-bold uppercase text-[#B7FF72]">
@@ -117,6 +158,24 @@ export function GameHUD({ mobileMoveRef }: GameHUDProps) {
         </div>
       </div>
 
+      {/* Live Real-Time Distraction Notification Pull */}
+      {distractionPing && (
+        <div className="pointer-events-auto fixed right-4 top-20 z-30 w-72 brutal-panel-lime p-3">
+          <div className="flex items-center gap-2 font-mono text-[10px] font-bold uppercase text-[#B7FF72]">
+            <Smartphone className="h-3.5 w-3.5" /> {distractionPing.title}
+          </div>
+          <p className="mt-1 text-xs text-[#F1F2E9]">{distractionPing.body}</p>
+          <div className="mt-2.5 flex gap-2">
+            <button onClick={acceptDistractionPing} className="brutal-btn brutal-btn-primary flex-1 py-1.5 text-[10px]">
+              {distractionPing.ctaLabel}
+            </button>
+            <button onClick={dismissDistractionPing} className="brutal-btn flex-1 py-1.5 text-[10px]">
+              Mute (+Focus)
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* TOAST */}
       {toast && (
         <div className="pointer-events-none mx-auto mt-1">
@@ -134,9 +193,8 @@ export function GameHUD({ mobileMoveRef }: GameHUDProps) {
         </div>
       )}
 
-      {/* MIDDLE AREA: Schedule card (left) + Active Activity Panel (right) */}
+      {/* MIDDLE AREA */}
       <div className="my-auto flex items-center justify-between gap-3">
-        {/* Compact Schedule (hidden when full-screen car game is up) */}
         {!(activityOpen && activeActivity === 'car_game') && (
           <div className="hidden brutal-panel w-52 p-3 lg:block">
             <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-[#B7FF72]">
@@ -169,29 +227,45 @@ export function GameHUD({ mobileMoveRef }: GameHUDProps) {
           </div>
         )}
 
-        {/* Active alarm banner for Scenario 1 */}
+        {/* Upgraded Interactive Snoozing Alarm: instant tempting Snooze vs Hold-to-Wake-Up */}
         {alarmActive && (
           <div className="pointer-events-auto brutal-panel-lime mx-auto w-full max-w-sm p-5 text-center">
             <BellRing className="mx-auto h-7 w-7 text-[#B7FF72]" />
             <p className="mt-2 font-mono text-xs font-bold uppercase tracking-widest text-[#B7FF72]">
               {formatClock(clockMinutes)} · ALARM RINGING
             </p>
-            <h3 className="mt-1 text-xl font-bold uppercase">Just Five More Minutes?</h3>
+            <h3 className="mt-1 text-2xl font-bold uppercase">Just Five More Minutes?</h3>
             <p className="mt-1 font-mono text-[11px] text-[#737B70]">
-              Snoozed {snoozes}x so far. Each snooze adds +5m to the clock.
+              Snoozed {snoozes}x · Next snooze escalates to +{nextSnoozeCost}m!
             </p>
-            <div className="mt-4 flex gap-2">
-              <button onClick={snoozeAlarm} className="brutal-btn flex-1 py-2 text-xs">
-                Snooze (+5m)
+
+            <div className="mt-4 flex flex-col gap-2.5">
+              <button
+                onClick={snoozeAlarm}
+                className="brutal-btn brutal-btn-primary w-full py-3.5 text-sm"
+              >
+                SNOOZE (+{nextSnoozeCost}m)
               </button>
-              <button onClick={dismissAlarm} className="brutal-btn brutal-btn-primary flex-1 py-2 text-xs">
-                <BellOff className="h-3.5 w-3.5" /> Get Up
+
+              <button
+                onPointerDown={startWakeHold}
+                onPointerUp={cancelWakeHold}
+                onPointerLeave={cancelWakeHold}
+                className="relative w-full overflow-hidden border-2 border-[#737B70] bg-[#111512] py-2.5 font-mono text-xs font-bold uppercase text-[#F1F2E9] hover:border-[#B7FF72]"
+              >
+                <span
+                  className="absolute inset-y-0 left-0 bg-[#B7FF72]/35 transition-all duration-75"
+                  style={{ width: `${wakeHold}%` }}
+                />
+                <span className="relative z-10 flex items-center justify-center gap-1.5">
+                  <BellOff className="h-3.5 w-3.5" />
+                  {wakeHold > 0 ? `HOLDING TO WAKE... ${wakeHold}%` : 'Hold to Get Up'}
+                </span>
               </button>
             </div>
           </div>
         )}
 
-        {/* Activity interactive overlays when character arrives */}
         {activityOpen && activeActivity === 'study' && (
           <div className="ml-auto">
             <StudyPanel />
@@ -224,12 +298,10 @@ export function GameHUD({ mobileMoveRef }: GameHUDProps) {
         )}
       </div>
 
-      {/* Playable 3D Car Racing Mini-Game Modal */}
       {activityOpen && activeActivity === 'car_game' && <CarGameHUD />}
 
-      {/* BOTTOM BAR: Quick Activity Switch + Mobile Touch Controls */}
+      {/* BOTTOM BAR */}
       <div className="flex items-end justify-between gap-2">
-        {/* Compact mobile D-pad */}
         <div className="pointer-events-auto grid grid-cols-3 gap-1 md:hidden">
           <div />
           <button
@@ -271,7 +343,6 @@ export function GameHUD({ mobileMoveRef }: GameHUDProps) {
           </button>
         </div>
 
-        {/* Activity Switch Dock */}
         <div className="pointer-events-auto brutal-panel mx-auto flex max-w-full gap-1.5 overflow-x-auto p-1.5">
           {ACTIVITY_LIST.map((act) => {
             const isSelected = activeActivity === act.id;

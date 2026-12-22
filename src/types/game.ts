@@ -29,6 +29,16 @@ export type ScenarioId =
 
 export type RoomZone = 'bedroom' | 'study' | 'living' | 'reading' | 'bathroom';
 
+export type StrategyId = 'none' | 'phone_away' | 'round_cap' | 'five_min_rule';
+
+export interface DistractionPing {
+  id: number;
+  source: 'scroll' | 'car_game' | 'watch';
+  title: string;
+  body: string;
+  ctaLabel: string;
+}
+
 export interface PlayerStatus {
   energy: number; // 0-100
   health: number; // 0-100
@@ -36,6 +46,7 @@ export interface PlayerStatus {
   readProgress: number; // 0-100
   funScore: number; // 0-100
   routineScore: number; // 0-100
+  focusMeter: number; // 0-100
 }
 
 export interface ScheduleItem {

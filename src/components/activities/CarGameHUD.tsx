@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Flag, Gamepad2, RotateCcw, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Flag, Gamepad2, Lock, RotateCcw, X } from 'lucide-react';
 import { formatClock } from '../../data/activities';
 import { useGameStore } from '../../store/useGameStore';
 import { CarRaceCanvas, CarRaceStats } from '../scene/CarRaceScene';
 
 export function CarGameHUD() {
   const clockMinutes = useGameStore((s) => s.clockMinutes);
+  const strategy = useGameStore((s) => s.strategy);
   const carRoundsPlayed = useGameStore((s) => s.carRoundsPlayed);
   const carBestScore = useGameStore((s) => s.carBestScore);
+  const timeBlindnessRate = useGameStore((s) => s.timeBlindnessRate);
   const activitySessionMinutes = useGameStore((s) => s.activitySessionMinutes);
   const recordCarRound = useGameStore((s) => s.recordCarRound);
+  const claimLoopBreaker = useGameStore((s) => s.claimLoopBreaker);
   const cancelActivity = useGameStore((s) => s.cancelActivity);
   const requestActivity = useGameStore((s) => s.requestActivity);
 
@@ -31,14 +34,10 @@ export function CarGameHUD() {
       if (e.code === 'ArrowRight' || e.code === 'KeyD') steerInputRef.current = 1;
     };
     const onKeyUp = (e: KeyboardEvent) => {
-      if (
-        (e.code === 'ArrowLeft' || e.code === 'KeyA') && steerInputRef.current === -1
-      ) {
+      if ((e.code === 'ArrowLeft' || e.code === 'KeyA') && steerInputRef.current === -1) {
         steerInputRef.current = 0;
       }
-      if (
-        (e.code === 'ArrowRight' || e.code === 'KeyD') && steerInputRef.current === 1
-      ) {
+      if ((e.code === 'ArrowRight' || e.code === 'KeyD') && steerInputRef.current === 1) {
         steerInputRef.current = 0;
       }
     };
@@ -50,14 +49,10 @@ export function CarGameHUD() {
     };
   }, []);
 
-  const handleStats = useCallback((next: CarRaceStats) => {
-    setStats(next);
-  }, []);
-
+  const handleStats = useCallback((next: CarRaceStats) => setStats(next), []);
   const handleRoundEnd = useCallback(
     (score: number, crashed: boolean) => {
       setRunning(false);
-      // Every round costs real in-game time (15m)
       recordCarRound(crashed ? 10 : 15, score);
     },
     [recordCarRound]
@@ -68,7 +63,13 @@ export function CarGameHUD() {
     setRunning(true);
   };
 
+  const stopAndStudy = () => {
+    claimLoopBreaker('CAR GAME');
+    requestActivity('study');
+  };
+
   const roundOver = stats.crashed || stats.finished;
+  const hitCap = strategy === 'round_cap' && carRoundsPlayed >= 1;
 
   return (
     <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#111512]/90 p-3 md:p-6">
@@ -89,7 +90,7 @@ export function CarGameHUD() {
               SESSION <strong className="text-[#B7FF72]">{activitySessionMinutes}m</strong>
             </span>
             <span className="text-[#737B70]">
-              ROUNDS <strong className="text-[#F1F2E9]">{carRoundsPlayed}</strong>
+              RATE <strong className={timeBlindnessRate > 1 ? 'text-[#B7FF72]' : 'text-[#F1F2E9]'}>{timeBlindnessRate}x</strong>
             </span>
             <button
               onClick={cancelActivity}
@@ -111,7 +112,6 @@ export function CarGameHUD() {
             onRoundEnd={handleRoundEnd}
           />
 
-          {/* Live Telemetry Overlay */}
           <div className="pointer-events-none absolute left-3 top-3 flex gap-2 font-mono text-xs">
             <div className="border border-[#737B70] bg-[#18251D]/90 px-2.5 py-1">
               <span className="text-[#737B70]">SCORE </span>
@@ -127,37 +127,48 @@ export function CarGameHUD() {
             </div>
           </div>
 
-          {/* Round End / JUST ONE MORE decision */}
           {roundOver && (
             <div className="absolute inset-0 flex items-center justify-center bg-[#111512]/80 p-4">
               <div className="brutal-panel-lime w-full max-w-sm p-5 text-center">
                 <div className="mx-auto flex h-10 w-10 items-center justify-center border-2 border-[#B7FF72] bg-[#111512] text-[#B7FF72]">
-                  {stats.crashed ? <RotateCcw className="h-5 w-5" /> : <Flag className="h-5 w-5" />}
+                  {hitCap ? <Lock className="h-5 w-5" /> : stats.crashed ? <RotateCcw className="h-5 w-5" /> : <Flag className="h-5 w-5" />}
                 </div>
                 <p className="mt-3 font-mono text-xs font-bold uppercase tracking-widest text-[#B7FF72]">
-                  {stats.crashed ? 'WALL HIT · +10M CLOCK' : 'ROUND CLEARED · +15M CLOCK'}
+                  {hitCap ? '1-ROUND CAP REACHED' : stats.crashed ? 'WALL HIT' : 'ROUND CLEARED'} · {timeBlindnessRate}x CLOCK
                 </p>
                 <h2 className="mt-1 text-2xl font-bold uppercase">Score {stats.score}</h2>
                 <p className="mt-1 font-mono text-xs text-[#737B70]">
-                  Best this run: {carBestScore} · Total rounds: {carRoundsPlayed}
+                  Best this run: {carBestScore} · Rounds: {carRoundsPlayed}
                 </p>
                 <p className="mt-3 border-l-4 border-[#B7FF72] bg-[#111512] p-2 text-left font-mono text-[11px] text-[#F1F2E9]">
-                  Fun spiked, but your schedule clock moved forward to {formatClock(clockMinutes)}.
+                  {hitCap
+                    ? 'You pre-committed to 1 round. Stopping now honors your rule (+15 XP).'
+                    : `Clock moved to ${formatClock(clockMinutes)}. Next round drains time ${carRoundsPlayed >= 2 ? '2x' : '1.5x'} faster.`}
                 </p>
                 <div className="mt-4 flex flex-col gap-2">
-                  <button
-                    onClick={startAnotherRound}
-                    className="brutal-btn brutal-btn-primary w-full py-2.5 text-xs"
-                  >
-                    Just One More Round
-                  </button>
-                  <button
-                    onClick={() => requestActivity('study')}
-                    className="brutal-btn w-full py-2 text-xs"
-                  >
-                    Stop & Back to Study
-                  </button>
-                  <button onClick={cancelActivity} className="font-mono text-[11px] uppercase text-[#737B70] hover:text-[#F1F2E9]">
+                  {hitCap ? (
+                    <>
+                      <button onClick={stopAndStudy} className="brutal-btn brutal-btn-primary w-full py-2.5 text-xs">
+                        Honor the Cap &amp; Study (+15 XP)
+                      </button>
+                      <button onClick={startAnotherRound} className="font-mono text-[10px] uppercase text-[#737B70] underline hover:text-[#F1F2E9]">
+                        Break promise &amp; play one more anyway
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button onClick={startAnotherRound} className="brutal-btn brutal-btn-primary w-full py-3 text-sm">
+                        Just One More Round
+                      </button>
+                      <button
+                        onClick={stopAndStudy}
+                        className="mx-auto px-3 py-1 font-mono text-[10px] uppercase text-[#737B70] underline hover:text-[#B7FF72]"
+                      >
+                        Stop &amp; Back to Study (+15 XP Loop Breaker)
+                      </button>
+                    </>
+                  )}
+                  <button onClick={cancelActivity} className="font-mono text-[10px] uppercase text-[#737B70] hover:text-[#F1F2E9]">
                     Return to Apartment
                   </button>
                 </div>
@@ -166,7 +177,7 @@ export function CarGameHUD() {
           )}
         </div>
 
-        {/* Bottom controls (keyboard + touch) */}
+        {/* Bottom controls */}
         <div className="flex items-center justify-between border-t-2 border-[#737B70] bg-[#18251D] px-4 py-2">
           <p className="font-mono text-[11px] text-[#737B70]">
             A/D or Left/Right to steer · Grab lime cubes · Dodge white blocks

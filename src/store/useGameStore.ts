@@ -7,11 +7,13 @@ import { sound } from '../systems/audio';
 import {
   ActivityId,
   CharacterId,
+  DistractionPing,
   PlayerStatus,
   ScenarioId,
   ScenarioRunStats,
   ScheduleItem,
   ScreenId,
+  StrategyId,
 } from '../types/game';
 
 interface PersistentProgress {
@@ -39,10 +41,16 @@ interface GameState extends PersistentProgress {
 
   // Active scenario state
   scenarioId: ScenarioId;
+  strategy: StrategyId;
   clockMinutes: number;
   deadlineMinutes: number;
   schedule: ScheduleItem[];
   status: PlayerStatus;
+  studyStartUnlocked: boolean;
+  studyMomentum: number;
+  timeBlindnessRate: number;
+  loopBreakerCount: number;
+  distractionPing: DistractionPing | null;
 
   // Character world state
   activeActivity: ActivityId;
@@ -74,6 +82,12 @@ interface GameState extends PersistentProgress {
   toggleMuted: () => void;
   setCameraSensitivity: (val: number) => void;
   toggleReduceMotion: () => void;
+  setStrategy: (strategy: StrategyId) => void;
+  unlockStudyStart: () => void;
+  claimLoopBreaker: (sourceLabel: string) => void;
+  triggerDistractionPing: (source: DistractionPing['source']) => void;
+  dismissDistractionPing: () => void;
+  acceptDistractionPing: () => void;
 
   startScenario: (scenarioId: ScenarioId) => void;
   restartScenario: () => void;
@@ -110,6 +124,7 @@ const DEFAULT_STATUS: PlayerStatus = {
   readProgress: 0,
   funScore: 55,
   routineScore: 60,
+  focusMeter: 75,
 };
 
 const clamp = (v: number, min = 0, max = 100) => Math.max(min, Math.min(max, Math.round(v)));
@@ -133,6 +148,28 @@ const DEFAULT_PERSIST: PersistentProgress = {
 };
 
 let toastSeq = 1;
+let pingSeq = 1;
+
+const PING_CONTENT: Record<DistractionPing['source'], Omit<DistractionPing, 'id'>> = {
+  scroll: {
+    source: 'scroll',
+    title: 'LOOPR · 1 NEW CLIP',
+    body: '"Just 10 seconds" — someone reorganised their desk with tape.',
+    ctaLabel: 'Open LOOPR',
+  },
+  car_game: {
+    source: 'car_game',
+    title: 'APEX SLAB · BEATEN?',
+    body: 'The rig is glowing. One quick round to test your lane speed?',
+    ctaLabel: 'Play Round',
+  },
+  watch: {
+    source: 'watch',
+    title: 'SECTOR NINE · NEXT EP',
+    body: 'Auto-play preview queued. Resume where the door clicked shut.',
+    ctaLabel: 'Watch TV',
+  },
+};
 
 export const useGameStore = create<GameState>()(
   persist(
@@ -143,10 +180,16 @@ export const useGameStore = create<GameState>()(
       settingsOpen: false,
 
       scenarioId: 'daily_routine',
+      strategy: 'none',
       clockMinutes: 420,
       deadlineMinutes: 780,
       schedule: [],
       status: { ...DEFAULT_STATUS },
+      studyStartUnlocked: false,
+      studyMomentum: 1,
+      timeBlindnessRate: 1,
+      loopBreakerCount: 0,
+      distractionPing: null,
 
       activeActivity: 'idle',
       targetActivity: null,
@@ -192,6 +235,66 @@ export const useGameStore = create<GameState>()(
       },
       setCameraSensitivity: (cameraSensitivity) => set({ cameraSensitivity }),
       toggleReduceMotion: () => set((s) => ({ reduceMotion: !s.reduceMotion })),
+      setStrategy: (strategy) => {
+        sound.click();
+        set({ strategy });
+      },
+      unlockStudyStart: () => {
+        sound.confirm();
+        set((s) => ({
+          studyStartUnlocked: true,
+          studyMomentum: Math.max(s.studyMomentum, s.strategy === 'five_min_rule' ? 1.5 : 1.25),
+          status: { ...s.status, focusMeter: clamp(s.status.focusMeter + 12) },
+        }));
+        get().showToast('5-MIN BARRIER BROKEN · FLOW ACTIVE', 'lime');
+      },
+      claimLoopBreaker: (sourceLabel) => {
+        sound.coin();
+        set((s) => ({
+          loopBreakerCount: s.loopBreakerCount + 1,
+          xp: s.xp + 15,
+          coins: s.coins + 10,
+          timeBlindnessRate: 1,
+          status: {
+            ...s.status,
+            focusMeter: clamp(s.status.focusMeter + 14),
+            routineScore: clamp(s.status.routineScore + 6),
+          },
+        }));
+        get().showToast(`LOOP BROKEN (${sourceLabel}) · +15 XP`, 'lime');
+      },
+      triggerDistractionPing: (source) => {
+        const s = get();
+        if (s.screen !== 'playing' || s.paused || s.distractionPing) return;
+        if (s.activeActivity === source && s.activityOpen) return;
+        sound.warning();
+        set({
+          distractionPing: { id: ++pingSeq, ...PING_CONTENT[source] },
+          status: {
+            ...s.status,
+            focusMeter: clamp(s.status.focusMeter - (s.strategy === 'phone_away' ? 3 : 7)),
+          },
+        });
+      },
+      dismissDistractionPing: () => {
+        sound.confirm();
+        set((s) => ({
+          distractionPing: null,
+          status: { ...s.status, focusMeter: clamp(s.status.focusMeter + 10) },
+        }));
+        get().showToast('Ping muted · Focus protected (+10%)', 'lime');
+      },
+      acceptDistractionPing: () => {
+        const ping = get().distractionPing;
+        if (!ping) return;
+        set((s) => ({
+          distractionPing: null,
+          postponements: s.postponements + 1,
+          studyMomentum: 1,
+          status: { ...s.status, focusMeter: clamp(s.status.focusMeter - 10) },
+        }));
+        get().requestActivity(ping.source);
+      },
 
       showToast: (text, tone = 'neutral') => {
         const id = ++toastSeq;
@@ -224,6 +327,11 @@ export const useGameStore = create<GameState>()(
           deadlineMinutes: def.deadlineMinutes,
           schedule: def.schedule.map((item) => ({ ...item, completed: false })),
           status: { ...DEFAULT_STATUS, ...def.startingStatus },
+          studyStartUnlocked: def.id === 'just_one_reel' ? true : false,
+          studyMomentum: 1,
+          timeBlindnessRate: 1,
+          loopBreakerCount: 0,
+          distractionPing: null,
           activeActivity: initialActivity,
           targetActivity: initialActivity === 'idle' ? null : initialActivity,
           characterArrived: true,
@@ -332,37 +440,49 @@ export const useGameStore = create<GameState>()(
 
       snoozeAlarm: () => {
         sound.alarm();
+        const nextSnooze = get().snoozes + 1;
+        // Escalating snooze time blindness: 5m -> 8m -> 12m
+        const snoozeCost = nextSnooze <= 1 ? 5 : nextSnooze === 2 ? 8 : 12;
+        const nextBlindness = nextSnooze <= 1 ? 1.25 : nextSnooze === 2 ? 1.5 : 2;
         set((s) => ({
-          snoozes: s.snoozes + 1,
+          snoozes: nextSnooze,
           postponements: s.postponements + 1,
+          timeBlindnessRate: Math.max(s.timeBlindnessRate, nextBlindness),
           status: {
             ...s.status,
-            energy: clamp(s.status.energy + 3),
+            energy: clamp(s.status.energy + 2),
+            focusMeter: clamp(s.status.focusMeter - 6),
           },
         }));
-        get().advanceTime(5, 'distraction', 'SNOOZE +5 MIN · Clock keeps moving');
+        get().advanceTime(snoozeCost, 'distraction', `SNOOZE #${nextSnooze} (+${snoozeCost}m) · Time accelerates`);
       },
 
       recordStudyBlock: (minutes, progressGain, energyCost, answeredCorrectly) => {
+        const s0 = get();
         const bonus = answeredCorrectly ? 6 : 0;
+        const multGain = Math.round((progressGain + bonus) * s0.studyMomentum);
         sound.confirm();
         set((s) => {
-          const nextStudy = clamp(s.status.studyProgress + progressGain + bonus);
+          const nextStudy = clamp(s.status.studyProgress + multGain);
+          const nextMomentum = Math.min(2, Number((s.studyMomentum + 0.25).toFixed(2)));
           const schedule = s.schedule.map((item) =>
             item.activity === 'study' && nextStudy >= 25 ? { ...item, completed: true } : item
           );
           return {
             schedule,
+            studyMomentum: nextMomentum,
+            timeBlindnessRate: 1,
             status: {
               ...s.status,
               studyProgress: nextStudy,
               energy: clamp(s.status.energy - energyCost),
               routineScore: clamp(s.status.routineScore + 6),
+              focusMeter: clamp(s.status.focusMeter + 5),
               funScore: clamp(s.status.funScore - 1),
             },
           };
         });
-        get().advanceTime(minutes, 'task', `STUDY +${progressGain + bonus}% · +${minutes}m`);
+        get().advanceTime(minutes, 'task', `STUDY +${multGain}% (${s0.studyMomentum}x FLOW) · +${minutes}m`);
       },
 
       recordReadBlock: (minutes, progressGain) => {
@@ -389,46 +509,76 @@ export const useGameStore = create<GameState>()(
 
       recordScrollCard: (minutes, energyDelta, funDelta) => {
         sound.swipe();
+        const prevScrolled = get().reelsScrolled;
+        const rate = prevScrolled >= 3 ? 2 : prevScrolled >= 1 ? 1.5 : 1;
+        const realMinutes = Math.round(minutes * rate);
         set((s) => ({
           reelsScrolled: s.reelsScrolled + 1,
           postponements: s.reelsScrolled >= 1 ? s.postponements + 1 : s.postponements,
+          timeBlindnessRate: rate,
+          studyMomentum: 1,
           status: {
             ...s.status,
             energy: clamp(s.status.energy + energyDelta),
             funScore: clamp(s.status.funScore + funDelta),
+            focusMeter: clamp(s.status.focusMeter - 6),
           },
         }));
-        get().advanceTime(minutes, 'distraction', `LOOPR +${minutes}m · "${minutes} min clip"`);
+        get().advanceTime(
+          realMinutes,
+          'distraction',
+          rate > 1
+            ? `TIME BLINDNESS ${rate}x · +${realMinutes}m lost`
+            : `LOOPR +${realMinutes}m · "${minutes} min clip"`
+        );
       },
 
       recordWatchEpisode: (minutes, energyDelta, funDelta) => {
         sound.warning();
+        const prevEps = get().episodesWatched;
+        const rate = prevEps >= 2 ? 1.5 : prevEps >= 1 ? 1.25 : 1;
+        const realMinutes = Math.round(minutes * rate);
         set((s) => ({
           episodesWatched: s.episodesWatched + 1,
           postponements: s.episodesWatched >= 1 ? s.postponements + 1 : s.postponements,
+          timeBlindnessRate: rate,
+          studyMomentum: 1,
           status: {
             ...s.status,
             energy: clamp(s.status.energy + energyDelta),
             funScore: clamp(s.status.funScore + funDelta),
+            focusMeter: clamp(s.status.focusMeter - 5),
           },
         }));
-        get().advanceTime(minutes, 'distraction', `EPISODE +${minutes}m · Cliffhanger hit`);
+        get().advanceTime(realMinutes, 'distraction', `EPISODE +${realMinutes}m · Cliffhanger hit`);
       },
 
       recordCarRound: (minutes, score) => {
         sound.coin();
+        const prevRounds = get().carRoundsPlayed;
+        const rate = prevRounds >= 2 ? 2 : prevRounds >= 1 ? 1.5 : 1;
+        const realMinutes = Math.round(minutes * rate);
         set((s) => ({
           carRoundsPlayed: s.carRoundsPlayed + 1,
           carBestScore: Math.max(s.carBestScore, score),
           carAllTimeBest: Math.max(s.carAllTimeBest, score),
           postponements: s.carRoundsPlayed >= 1 ? s.postponements + 1 : s.postponements,
+          timeBlindnessRate: rate,
+          studyMomentum: 1,
           status: {
             ...s.status,
             funScore: clamp(s.status.funScore + 12),
             energy: clamp(s.status.energy - 5),
+            focusMeter: clamp(s.status.focusMeter - 7),
           },
         }));
-        get().advanceTime(minutes, 'distraction', `CAR ROUND +${minutes}m · Score ${score}`);
+        get().advanceTime(
+          realMinutes,
+          'distraction',
+          rate > 1
+            ? `CAR ROUND +${realMinutes}m (${rate}x TIME BLINDNESS)`
+            : `CAR ROUND +${realMinutes}m · Score ${score}`
+        );
       },
 
       recordRestBlock: (minutes) => {
